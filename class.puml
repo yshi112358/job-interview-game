@@ -1,0 +1,189 @@
+@startuml
+
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+
+' --- Core / Management ---
+
+class GameApp {
+    + run(): void
+    - handle_events(): void
+    - update(): void
+    - render(): void
+}
+
+class SceneManager {
+    - current_scene: BaseScene
+    + change_scene(scene_id: SceneID): void
+    + update(): void
+    + render(screen): void
+}
+
+abstract class BaseScene {
+    + {abstract} update(): void
+    + {abstract} render(screen): void
+    + {abstract} handle_event(event): void
+}
+
+' --- Data Models & Database ---
+
+package "Models / Database" {
+    class StudentDatabase << (D,#FFAA00) Singleton >> {
+        - all_students: List<Student>
+        + get_random_students(count: int): List<Student>
+        + generate_student(): Student
+    }
+
+    class Student {
+        + id: int
+        + name: str
+        + appearance_image: Surface
+        + entry_sheet: EntrySheet
+        + attributes: Dict
+        + match_score: int
+        + is_eliminated: bool
+        + calculate_match(company_type: CompanyType): int
+    }
+
+    class EntrySheet {
+        + content_text: str
+        + summary: str
+        + image: Surface
+    }
+
+    class CompanyLogic {
+        + company_type: CompanyType
+        + calculate_affinity(student: Student): int
+    }
+    
+    class Question {
+        + text: str
+        + cost_type: CostType
+        + cost_value: int
+        + target_scope: Scope
+    }
+
+    class ConversationLog {
+        + round_number: int
+        + speaker_type: SpeakerType
+        + speaker_name: str
+        + target_student_id: int
+        + content_text: str
+        + created_at: float
+        + get_formatted_text(): str
+    }
+
+    enum SpeakerType {
+        INTERVIEWER
+        STUDENT
+        SYSTEM
+    }
+}
+
+' --- Game Logic / State ---
+
+class InterviewSession {
+    - current_round: int
+    - max_rounds: int = 3
+    - action_points: int
+    - active_students: List<Student>
+    - logs: List<ConversationLog>
+    - current_cost_params: Dict
+    + next_round(): void
+    + eliminate_student(student_id): void
+    + consume_ap(amount): bool
+    + add_log(text): void
+}
+
+' --- Scenes & UI Views ---
+
+package "Scenes" {
+    class TitleScene
+    class ResultScene
+
+    class InterviewScene {
+        - session: InterviewSession
+        - current_mode: ViewMode
+        - ui_layers: Dict<ViewMode, UILayer>
+        + set_mode(mode: ViewMode): void
+    }
+
+    enum ViewMode {
+        OVERVIEW
+        ES_CHECK
+        QUESTION_SELECT
+    }
+}
+
+package "UI Layers (Interview Sub-scenes)" {
+    abstract class UILayer {
+        + update(): void
+        + render(screen): void
+        + handle_click(pos): void
+    }
+
+    class OverviewLayer {
+        - student_sprites: Group
+        - es_icons: Group
+        - btn_to_question_mode: Button
+        + on_es_icon_click(index): void
+        + on_question_btn_click(): void
+    }
+
+    class ESViewLayer {
+        - current_student_index: int
+        - btn_back_overview: Button
+        - btn_prev: Button
+        - btn_next: Button
+        - text_area_es: TextArea
+        - text_area_logs: TextArea
+        + show_student(index): void
+    }
+
+    class QuestionModeLayer {
+        - btn_question_all: Button
+        - student_click_areas: List<Rect>
+        - popup_window: QuestionWindow
+        + open_popup(target): void
+    }
+
+    class QuestionWindow {
+        - is_visible: bool
+        - question_list: List<Question>
+        - btn_send: Button
+        + render_popup(screen): void
+        + on_send(): void
+    }
+}
+
+' --- Relationships ---
+
+GameApp *-- SceneManager
+SceneManager o-- BaseScene
+BaseScene <|-- TitleScene
+BaseScene <|-- ResultScene
+BaseScene <|-- InterviewScene
+
+InterviewScene o-- InterviewSession
+InterviewScene o-- UILayer
+InterviewScene ..> ViewMode
+
+UILayer <|-- OverviewLayer
+UILayer <|-- ESViewLayer
+UILayer <|-- QuestionModeLayer
+
+OverviewLayer ..> InterviewScene : mode change
+ESViewLayer ..> InterviewScene : mode change
+QuestionModeLayer *-- QuestionWindow
+
+InterviewSession o-- Student
+InterviewSession o-- Question
+InterviewSession "1" o-- "*" ConversationLog : holds
+InterviewSession ..> CompanyLogic
+
+ConversationLog ..> SpeakerType
+
+Student *-- EntrySheet
+StudentDatabase ..> Student : creates >
+
+@enduml
